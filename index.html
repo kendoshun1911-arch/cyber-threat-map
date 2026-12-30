@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>Cyber Threat Intelligence SOC Dashboard</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background-color: #000; overflow: hidden; font-family: 'Segoe UI', Consolas, sans-serif; color: #fff; }
+    
+    /* 共通パネルデザイン（サイバー風半透明グラスモーフィズム） */
+    .panel {
+      position: absolute;
+      background: rgba(5, 15, 25, 0.78);
+      border: 1px solid rgba(0, 255, 255, 0.4);
+      box-shadow: 0 0 15px rgba(0, 255, 255, 0.15);
+      backdrop-filter: blur(4px);
+      padding: 14px;
+      z-index: 10;
+      border-radius: 4px;
+    }
+    .panel-title {
+      font-size: 12px;
+      font-weight: bold;
+      color: #0ff;
+      letter-spacing: 1.5px;
+      border-bottom: 1px solid rgba(0, 255, 255, 0.3);
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* 左上：タイトル＆総検知数 */
+    #header-panel { top: 15px; left: 15px; width: 340px; pointer-events: none; }
+    #header-panel h2 { margin: 0 0 4px 0; font-size: 18px; color: #0ff; letter-spacing: 1px; }
+    #header-panel p { margin: 0; font-size: 12px; color: #8ab; }
+    #total-counter { font-size: 24px; font-weight: bold; color: #ff3366; margin-top: 8px; font-family: monospace; }
+
+    /* 右上：攻撃元国ランキング TOP 5 */
+    #ranking-panel { top: 15px; right: 15px; width: 280px; }
+    .rank-item { margin-bottom: 8px; font-size: 12px; }
+    .rank-header { display: flex; justify-content: space-between; margin-bottom: 3px; }
+    .rank-bar-bg { width: 100%; height: 6px; background: rgba(255, 255, 255, 0.1); border-radius: 3px; overflow: hidden; }
+    .rank-bar-fill { height: 100%; background: linear-gradient(90deg, #00ffff, #ff0055); transition: width 0.3s; }
+
+    /* 右下：攻撃種別レジェンド＆カウント */
+    #type-panel { bottom: 15px; right: 15px; width: 280px; font-size: 12px; }
+    .type-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 8px; }
+
+    /* 左下：リアルタイムログ一覧 */
+    #log-panel { bottom: 15px; left: 15px; width: 520px; height: 210px; display: flex; flex-direction: column; }
+    #log-list { flex: 1; overflow: hidden; font-family: monospace; font-size: 11.5px; line-height: 1.55; }
+    .log-entry { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid rgba(255,255,255,0.06); padding: 2px 0; }
+    .time { color: #888; }
+    .ip { color: #0f0; }
+    .target { color: #ffaa00; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <!-- 左上：ステータス -->
+  <div id="header-panel" class="panel">
+    <h2>GLOBAL THREAT MONITOR</h2>
+    <p id="status-text">ライブラリ読み込み中...</p>
+    <div id="total-counter">EVENTS: 0</div>
+  </div>
+
+  <!-- 右上：攻撃元国ランキング -->
+  <div id="ranking-panel" class="panel">
+    <div class="panel-title"><span>TOP ATTACKER COUNTRIES</span><span>COUNT</span></div>
+    <div id="ranking-list">データ集計待機中...</div>
+  </div>
+
+  <!-- 右下：攻撃種別 -->
+  <div id="type-panel" class="panel">
+    <div class="panel-title"><span>ATTACK VECTORS</span><span>DETECTED</span></div>
+    <div class="type-row"><span><span class="dot" style="background:#00ffff;"></span>SSH Attack</span><span id="cnt-ssh">0</span></div>
+    <div class="type-row"><span><span class="dot" style="background:#ff0055;"></span>Brute Force</span><span id="cnt-brute">0</span></div>
+    <div class="type-row"><span><span class="dot" style="background:#ff00ff;"></span>Web/Apache Attack</span><span id="cnt-web">0</span></div>
+  </div>
+
+  <!-- 左下：リアルタイムログ -->
+  <div id="log-panel" class="panel">
+    <div class="panel-title"><span>LIVE THREAT INTELLIGENCE FEED</span><span>BLOCKLIST.DE</span></div>
+    <div id="log-list"></div>
+  </div>
+
+  <div id="globeViz"></div>
+
+  <script>
+    const host = "https://" + "unpkg.com";
+    const statusText = document.getElementById('status-text');
+
+    const script = document.createElement('script');
+    script.src = host + "/globe.gl";
+    script.onload = startMap;
+    document.head.appendChild(script);
+
+    function startMap() {
+      statusText.innerText = "サーバー接続待機中...";
+      const imgPath = "/three-globe/example/img/";
+
+      const world = Globe()
+        (document.getElementById('globeViz'))
+        .globeImageUrl(host + imgPath + "earth-night.jpg")
+        .backgroundImageUrl(host + imgPath + "night-sky.png")
+        // アーク（攻撃線）設定
+        .arcColor('color')
+        .arcDashLength(0.4)
+        .arcDashGap(0.2)
+        .arcDashAnimateTime(1400)
+        .arcStroke(0.6)
+        // 着弾地点の波紋（リング）エフェクト設定
+        .ringsData([])
+        .ringColor(() => t => `rgba(255, 50, 80, ${1 - t})`)
+        .ringMaxRadius(4)
+        .ringPropagationSpeed(3)
+        .ringRepeatPeriod(700);
+
+      // 地球儀をゆっくり自動回転させる
+      world.controls().autoRotate = true;
+      world.controls().autoRotateSpeed = 0.4;
+      world.pointOfView({ lat: 25.0, lng: 135.0, altitude: 2.3 });
+
+      let arcsData = [];
+      let ringsData = [];
+      let totalEvents = 0;
+      const countryCounts = {};
+      const typeCounts = { "SSH Attack": 0, "Brute Force": 0, "Web/Apache Attack": 0 };
+
+      // 現在のURL（http/https、ホスト名）に合わせてWebSocketの接続先を自動決定
+      const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${wsProtocol}//${window.location.host}/ws`);
+
+      ws.onopen = () => {
+        statusText.style.color = "#0f0";
+        statusText.innerText = "● LIVE STREAMING (1H AUTO-SYNC)";
+      };
+
+      ws.onerror = () => {
+        statusText.style.color = "#ff5555";
+        statusText.innerText = "● 接続エラー：サーバーを確認してください";
+      };
+
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        totalEvents++;
+        document.getElementById('total-counter').innerText = `EVENTS: ${totalEvents.toLocaleString()}`;
+
+        // 1. アーク追加
+        arcsData = [...arcsData.slice(-35), data];
+        world.arcsData(arcsData);
+
+        // 2. 着弾波紋追加
+        const newRing = { lat: data.endLat, lng: data.endLng };
+        ringsData = [...ringsData.slice(-12), newRing];
+        world.ringsData(ringsData);
+
+        // 3. 攻撃種別カウント更新
+        if (typeCounts[data.attack_type] !== undefined) {
+          typeCounts[data.attack_type]++;
+          document.getElementById('cnt-ssh').innerText = typeCounts["SSH Attack"];
+          document.getElementById('cnt-brute').innerText = typeCounts["Brute Force"];
+          document.getElementById('cnt-web').innerText = typeCounts["Web/Apache Attack"];
+        }
+
+        // 4. 国別ランキング更新（TOP 5）
+        const country = data.src_country || "Unknown";
+        countryCounts[country] = (countryCounts[country] || 0) + 1;
+        updateRanking();
+
+        // 5. ログ一覧更新（最新8件を保持）
+        addLogEntry(data);
+      };
+
+      function updateRanking() {
+        const sorted = Object.entries(countryCounts)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5);
+        const maxVal = sorted[0][1];
+
+        const html = sorted.map(([name, count], idx) => {
+          const pct = Math.round((count / maxVal) * 100);
+          return `
+            <div class="rank-item">
+              <div class="rank-header"><span>${idx + 1}. ${name}</span><span>${count}</span></div>
+              <div class="rank-bar-bg"><div class="rank-bar-fill" style="width:${pct}%"></div></div>
+            </div>
+          `;
+        }).join('');
+        document.getElementById('ranking-list').innerHTML = html;
+      }
+
+      function addLogEntry(data) {
+        const logList = document.getElementById('log-list');
+        const now = new Date().toTimeString().split(' ')[0];
+        const div = document.createElement('div');
+        div.className = 'log-entry';
+        div.innerHTML = `<span class="time">[${now}]</span> <b>${data.attack_type}</b> | <span class="ip">${data.src_ip}</span> (${data.src_location}) ➔ <span class="target">${data.dst_city}</span>`;
+        
+        logList.prepend(div);
+        if (logList.children.length > 8) {
+          logList.removeChild(logList.lastChild);
+        }
+      }
+    }
+  </script>
+</body>
+</html>
