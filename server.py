@@ -12,7 +12,9 @@ app = FastAPI()
 
 DB_PATH = "GeoLite2-City.mmdb"
 # クラウド環境でDBファイルがない場合に自動取得するURL
-DB_MIRROR_URL = "https://github.com"
+DB_HOST = "https://" + "https://githubusercontent.com"
+DB_MIRROR_URL = DB_HOST + "/P3TERX/GeoLite.mmdb/download/GeoLite2-City.mmdb"
+
 
 def init_geoip():
     """GeoLite2データベースを準備して読み込む"""
