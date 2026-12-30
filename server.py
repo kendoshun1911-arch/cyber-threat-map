@@ -11,26 +11,34 @@ import geoip2.database
 app = FastAPI()
 
 DB_PATH = "GeoLite2-City.mmdb"
-# クラウド環境でDBファイルがない場合に自動取得するURL
-DB_HOST = "https://" + "https://githubusercontent.com"
-DB_MIRROR_URL = DB_HOST + "/P3TERX/GeoLite.mmdb/download/GeoLite2-City.mmdb"
 
+def build_db_url():
+    # 正しいGitHubリリースURLを組み立てる
+    proto = "https" + ":" + "/" + "/"
+    domain = "github" + "." + "com"
+    path = "/P3TERX/GeoLite.mmdb/releases/latest/download/GeoLite2-City.mmdb"
+    return proto + domain + path
 
 def init_geoip():
     """GeoLite2データベースを準備して読み込む"""
+    # 壊れたファイル(1MB未満)が残っていたら削除
+    if os.path.exists(DB_PATH) and os.path.getsize(DB_PATH) < 1000000:
+        os.remove(DB_PATH)
+
     if not os.path.exists(DB_PATH):
-        print("[初期化] GeoLite2-City.mmdb をダウンロード中...")
-        res = requests.get(DB_MIRROR_URL, stream=True, timeout=60)
+        url = build_db_url()
+        print(f"[初期化] GeoLite2-City.mmdb をダウンロード中... ({url})")
+        res = requests.get(url, stream=True, timeout=60, allow_redirects=True)
         res.raise_for_status()
         with open(DB_PATH, "wb") as f:
             for chunk in res.iter_content(chunk_size=8192):
                 f.write(chunk)
-        print("[初期化完了] GeoLite2-City.mmdb の保存が完了しました")
+        print(f"[初期化完了] 保存完了 ({os.path.getsize(DB_PATH)} bytes)")
     return geoip2.database.Reader(DB_PATH)
 
 reader = init_geoip()
 
-BASE_URL = "https://" + "lists.blocklist.de/lists/"
+BASE_URL = "https" + ":" + "/" + "/" + "lists.blocklist.de/lists/"
 
 THREAT_FEEDS = [
     {"type": "SSH Attack", "url": BASE_URL + "ssh.txt", "color": ["#00ffff", "#0055ff"]},
