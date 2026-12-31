@@ -278,7 +278,10 @@ async def ws_handler(ws: WebSocket):
                 await ws.send_text(json.dumps(sat_msg))
 
             if tick % 20 == 0:
-                air＿list ＝ await asyncio.to＿thread（get＿aircraft＿po
+    　　　　　　 air_list = await asyncio.to_thread(get_aircraft_positions)
+   　　　　      if air_list:
+                     await ws.send_text(json.dumps({"kind": "aircraft", "data": air_list}))
+
                             if tick == 1:
                 cables = await asyncio.to_thread(get_submarine_cables)
                 if cables:
