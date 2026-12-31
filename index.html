@@ -44,6 +44,7 @@
     <div style="margin-top:8px; font-size:12px;">
       <label><input type="checkbox" id="chk-cyber" checked> サイバー攻撃</label>
       <label style="margin-left:10px;"><input type="checkbox" id="chk-sat" checked> 人工衛星</label>
+      <label style="margin-left:10px;"><input type="checkbox" id="chk-air" checked> 航空機</label>
     </div>
   </div>
 
@@ -85,22 +86,31 @@
         .backgroundImageUrl(cdn + img + "night-sky.png")
         .arcColor('color').arcDashLength(0.4).arcDashGap(0.2).arcDashAnimateTime(1400).arcStroke(0.6)
         .ringsData([]).ringColor(() => t => `rgba(255,50,80,${1-t})`).ringMaxRadius(4).ringPropagationSpeed(3).ringRepeatPeriod(700)
-              .ringsData([]).ringColor(() => t => `rgba(255,50,80,${1-t})`).ringMaxRadius(4).ringPropagationSpeed(3).ringRepeatPeriod(700)
         .pointsData([]).pointLat('lat').pointLng('lng').pointAltitude('alt')
-        .pointColor(() => '#00ffaa').pointRadius(0.35).pointLabel('name');
+        .pointColor('color').pointRadius(0.3).pointLabel('name');
 
       g.controls().autoRotate = true;
       g.controls().autoRotateSpeed = 0.4;
       g.pointOfView({ lat: 25, lng: 135, altitude: 2.3 });
 
-            let arcs = [], rings = [], sats = [], total = 0;
+          let arcs = [], rings = [], sats = [], airs = [], total = 0;
       const chkCyber = document.getElementById('chk-cyber');
       const chkSat = document.getElementById('chk-sat');
+      const chkAir = document.getElementById('chk-air');
+
+      function refreshPoints() {
+        g.pointsData([
+          ...(chkSat.checked ? sats : []),
+          ...(chkAir.checked ? airs : [])
+        ]);
+      }
+
       chkCyber.onchange = () => {
         g.arcsData(chkCyber.checked ? arcs : []);
         g.ringsData(chkCyber.checked ? rings : []);
       };
-      chkSat.onchange = () => g.pointsData(chkSat.checked ? sats : []);
+      chkSat.onchange = refreshPoints;
+      chkAir.onchange = refreshPoints;
 
       const cMap = {}, vMap = { "SSH Attack": 0, "Brute Force": 0, "Web/Apache Attack": 0, "Malware C2": 0 };
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
