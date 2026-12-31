@@ -51,6 +51,8 @@ BL_BASE = PROTO + "lists.blocklist.de" + "/lists/"
 C2_URL = PROTO + "feodotracker.abuse.ch" + "/downloads/ipblocklist.txt"
 SAT_URL = PROTO + "celestrak.org" + "/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle"
 AIR_URL = PROTO + "opensky-network.org" + "/api/states/all?lamin=20&lomin=115&lamax=50&lomax=155"
+CABLE_URL = PROTO + "https://githubusercontent.com" + "/telegeography/https://submarinecablemap.com"
+SHIP_URL = PROTO + "meri.digitraffic.fi" + "/api/ais/v1/locations"
 
 SOURCES = [
     {"type": "SSH Attack", "url": BL_BASE + "ssh.txt", "color": ["#00ffff", "#0055ff"]},
@@ -150,6 +152,50 @@ def get_aircraft_positions():
         print(f"Air feed error: {e}")
     return []
 
+def get_submarine_cables():
+    """世界の海底光ファイバーケーブルのルート座標を取得する"""
+    try:
+        r = requests.get(CABLE_URL, timeout=15)
+        if r.status_code == 200:
+            features = r.json().get("features") or []
+            paths = []
+            for f in features[:150]:
+                name = f.get("properties", {}).get("name", "Submarine Cable")
+                geom = f.get("geometry") or {}
+                coords = geom.get("coordinates") or []
+                if geom.get("type") == "MultiLineString":
+                    for line in coords:
+                        paths.append({"name": f"🌊 {name}", "coords": [[p[1], p[0]] for p in line]})
+                elif geom.get("type") == "LineString":
+                    paths.append({"name": f"🌊 {name}", "coords": [[p[1], p[0]] for p in coords]})
+            return paths
+    except Exception as e:
+        print(f"Cable feed error: {e}")
+    return []
+
+def get_ship_positions():
+    """公開AISフィードからリアルタイム船舶位置を取得する"""
+    try:
+        r = requests.get(SHIP_URL, headers={"Accept-Encoding": "gzip"}, timeout=10)
+        if r.status_code == 200:
+            features = r.json().get("features") or []
+            ships = []
+            for f in random.sample(features, min(80, len(features))):
+                coords = f.get("geometry", {}).get("coordinates")
+                mmsi = f.get("mmsi", "UNKNOWN")
+                if coords and len(coords) >= 2:
+                    ships.append({
+                        "name": f"🚢 Vessel MMSI:{mmsi}",
+                        "lat": coords[1],
+                        "lng": coords[0],
+                        "alt": 0.004,
+                        "color": "#ff9900"
+                    })
+            return ships
+    except Exception as e:
+        print(f"Ship feed error: {e}")
+    return []
+
 def push_gas(batch):
     if GAS_URL and batch:
         try:
@@ -232,9 +278,18 @@ async def ws_handler(ws: WebSocket):
                 await ws.send_text(json.dumps(sat_msg))
 
             if tick % 20 == 0:
-                air_list = await asyncio.to_thread(get_aircraft_positions)
-                if air_list:
-                    await ws.send_text(json.dumps({"kind": "aircraft", "data": air_list}))
+                air＿list ＝ await asyncio.to＿thread（get＿aircraft＿po
+                            if tick == 1:
+                cables = await asyncio.to_thread(get_submarine_cables)
+                if cables:
+                    await ws.send_text(json.dumps({"kind": "cables", "data": cables}))
+
+            if tick % 30 == 0:
+                ship_list = await asyncio.to_thread(get_ship_positions)
+                if ship_list:
+                    await ws.send_text(json.dumps({"kind": "ships", "data": ship_list}))
+
+            await asyncio.sleep(0.5)
 
             await asyncio.sleep(0.5)
     except Exception:
