@@ -15,7 +15,7 @@
       border-bottom: 1px solid rgba(0, 255, 255, 0.3); padding-bottom: 6px; margin-bottom: 10px;
       display: flex; justify-content: space-between;
     }
-    #p-top { top: 15px; left: 15px; width: 340px; pointer-events: none; }
+  　#p-top { top: 15px; left: 15px; width: 340px; }
     #p-top h2 { margin: 0 0 4px 0; font-size: 18px; color: #0ff; }
     #p-top p { margin: 0; font-size: 12px; color: #8ab; }
     #cnt-all { font-size: 24px; font-weight: bold; color: #ff3366; margin-top: 8px; font-family: monospace; }
@@ -41,6 +41,16 @@
     <h2>GLOBAL THREAT MONITOR</h2>
     <p id="stat">Loading...</p>
     <div id="cnt-all">EVENTS: 0</div>
+      <div id="p-top" class="box">
+    <h2>GLOBAL THREAT MONITOR</h2>
+    <p id="stat">Loading...</p>
+    <div id="cnt-all">EVENTS: 0</div>
+    <div style="margin-top:8px; font-size:12px;">
+      <label><input type="checkbox" id="chk-cyber" checked> サイバー攻撃</label>
+      <label style="margin-left:10px;"><input type="checkbox" id="chk-sat" checked> 人工衛星</label>
+    </div>
+  </div>
+
   </div>
   
   <div id="p-rank" class="box">
@@ -78,13 +88,24 @@
         .globeImageUrl(cdn + img + "earth-night.jpg")
         .backgroundImageUrl(cdn + img + "night-sky.png")
         .arcColor('color').arcDashLength(0.4).arcDashGap(0.2).arcDashAnimateTime(1400).arcStroke(0.6)
-        .ringsData([]).ringColor(() => t => `rgba(255,50,80,${1-t})`).ringMaxRadius(4).ringPropagationSpeed(3).ringRepeatPeriod(700);
+        .ringsData([]).ringColor(() => t => `rgba(255,50,80,${1-t})`).ringMaxRadius(4).ringPropagationSpeed(3).ringRepeatPeriod(700)
+              .ringsData([]).ringColor(() => t => `rgba(255,50,80,${1-t})`).ringMaxRadius(4).ringPropagationSpeed(3).ringRepeatPeriod(700)
+        .pointsData([]).pointLat('lat').pointLng('lng').pointAltitude('alt')
+        .pointColor(() => '#00ffaa').pointRadius(0.35).pointLabel('name');
 
       g.controls().autoRotate = true;
       g.controls().autoRotateSpeed = 0.4;
       g.pointOfView({ lat: 25, lng: 135, altitude: 2.3 });
 
-      let arcs = [], rings = [], total = 0;
+            let arcs = [], rings = [], sats = [], total = 0;
+      const chkCyber = document.getElementById('chk-cyber');
+      const chkSat = document.getElementById('chk-sat');
+      chkCyber.onchange = () => {
+        g.arcsData(chkCyber.checked ? arcs : []);
+        g.ringsData(chkCyber.checked ? rings : []);
+      };
+      chkSat.onchange = () => g.pointsData(chkSat.checked ? sats : []);
+
       const cMap = {}, vMap = { "SSH Attack": 0, "Brute Force": 0, "Web/Apache Attack": 0, "Malware C2": 0 };
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(`${proto}//${location.host}/ws`);
@@ -93,7 +114,13 @@
       ws.onerror = () => { st.style.color = "#f55"; st.innerText = "● Connection Error"; };
       ws.onmessage = (ev) => {
         const d = JSON.parse(ev.data);
+        if (d.kind === "satellites") {
+          sats = d.data;
+          if (chkSat.checked) g.pointsData(sats);
+          return;
+        }
         total++;
+
         document.getElementById('cnt-all').innerText = `EVENTS: ${total.toLocaleString()}`;
 
         arcs = [...arcs.slice(-35), d];
