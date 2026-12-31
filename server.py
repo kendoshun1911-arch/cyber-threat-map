@@ -8,36 +8,47 @@ import requests
 from fastapi import FastAPI, WebSocket
 from fastapi.responses import FileResponse
 import geoip2.database
+from sgp4.api import Satrec, jday
 
 app = FastAPI()
 
 CITY_DB = "GeoLite2-City.mmdb"
 ASN_DB = "GeoLite2-ASN.mmdb"
 JST = timezone(timedelta(hours=9))
-
 GAS_URL = os.environ.get("GAS_WEBHOOK_URL", "")
 buffer = []
 
-def fetch_mmdb(path, filename):
-    if os.path.exists(path) and os.path.getsize(path) < 500000:
+def download_mmdb(path, filename):
+    if os.path.exists(path):
         os.remove(path)
-    if not os.path.exists(path):
-        p1 = "https" + ":" + "/" + "/"
-        p2 = "github" + "." + "com"
-        p3 = "/P3TERX/GeoLite.mmdb/releases/latest/download/" + filename
-        r = requests.get(p1 + p2 + p3, stream=True, timeout=60, allow_redirects=True)
-        r.raise_for_status()
-        with open(path, "wb") as f:
-            for chunk in r.iter_content(8192):
-                f.write(chunk)
-    return geoip2.database.Reader(path)
+    u = "https" + ":" + "/" + "/" + "github" + "." + "com" + "/P3TERX/GeoLite.mmdb/releases/latest/download/" + filename
+    r = requests.get(u, stream=True, timeout=60, allow_redirects=True)
+    r.raise_for_status()
+    with open(path, "wb") as f:
+        for chunk in r.iter_content(8192):
+            f.write(chunk)
 
-city_db = fetch_mmdb(CITY_DB, CITY_DB)
-asn_db = fetch_mmdb(ASN_DB, ASN_DB)
+def init_dbs():
+    if not os.path.exists(CITY_DB) or os.path.getsize(CITY_DB) < 1000000:
+        download_mmdb(CITY_DB, CITY_DB)
+    c_reader = geoip2.database.Reader(CITY_DB)
+
+    if not os.path.exists(ASN_DB) or os.path.getsize(ASN_DB) < 500000:
+        download_mmdb(ASN_DB, ASN_DB)
+    try:
+        a_reader = geoip2.database.Reader(ASN_DB)
+        a_reader.asn("8.8.8.8")
+    except Exception:
+        download_mmdb(ASN_DB, ASN_DB)
+        a_reader = geoip2.database.Reader(ASN_DB)
+    return c_reader, a_reader
+
+city_db, asn_db = init_dbs()
 
 PROTO = "https" + ":" + "/" + "/"
 BL_BASE = PROTO + "lists.blocklist.de" + "/lists/"
 C2_URL = PROTO + "feodotracker.abuse.ch" + "/downloads/ipblocklist.txt"
+SAT_URL = PROTO + "celestrak.org" + "/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle"
 
 SOURCES = [
     {"type": "SSH Attack", "url": BL_BASE + "ssh.txt", "color": ["#00ffff", "#0055ff"]},
@@ -56,10 +67,11 @@ CITIES = [
 ]
 
 threats = []
+satellites = []
 IP_RE = re.compile(r"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$")
 
 def update_feeds():
-    global threats
+    global threats, satellites
     items = []
     for s in SOURCES:
         try:
@@ -69,17 +81,51 @@ def update_feeds():
                 for ip in random.sample(ips, min(120, len(ips))):
                     items.append({"ip": ip, "type": s["type"], "color": s["color"]})
         except Exception as e:
-            print(f"Fetch error ({s['type']}): {e}")
+            print(f"Cyber feed error: {e}")
     if items:
         random.shuffle(items)
         threats = items
+
+    # 人工衛星TLEデータの取得（ISS・宇宙ステーション群）
+    try:
+        r = requests.get(SAT_URL, timeout=10)
+        if r.status_code == 200:
+            lines = [l.strip() for l in r.text.splitlines() if l.strip()]
+            sats = []
+            for i in range(0, len(lines) - 2, 3):
+                name, l1, l2 = lines[i], lines[i+1], lines[i+2]
+                if l1.startswith("1 ") and l2.startswith("2 "):
+                    sats.append({"name": name, "rec": Satrec.twoline2rv(l1, l2)})
+            if sats:
+                satellites = sats[:30]
+                print(f"[衛星ロード] {len(satellites)}機の軌道データを取得")
+    except Exception as e:
+        print(f"Sat feed error: {e}")
+
+def get_sat_positions():
+    now = datetime.now(timezone.utc)
+    jd, fr = jday(now.year, now.month, now.day, now.hour, now.minute, now.second)
+    gmst = (jd - 2451545.0 + fr) * 360.98564736629 + 280.46061837
+    pos_list = []
+    for s in satellites:
+        e, r, _ = s["rec"].sgp4(jd, fr)
+        if e == 0:
+            x, y, z = r
+            dist = (x**2 + y**2 + z**2) ** 0.5
+            lat = 57.2958 * (z / dist)
+            lng = (57.2958 * (0 if x == 0 else __import__("math").atan2(y, x)) - gmst) % 360
+            if lng > 180:
+                lng -= 360
+            alt = max(0.05, (dist - 6371.0) / 6371.0)
+            pos_list.append({"name": s["name"], "lat": lat, "lng": lng, "alt": round(alt, 3)})
+    return pos_list
 
 def push_gas(batch):
     if GAS_URL and batch:
         try:
             requests.post(GAS_URL, json=batch, timeout=15)
-        except Exception as e:
-            print(f"GAS error: {e}")
+        except Exception:
+            pass
 
 async def sync_loop():
     while True:
@@ -93,7 +139,7 @@ def lookup(ip):
             return None
         try:
             a = asn_db.asn(ip)
-            asn_str = f"AS{a.autonomous_system_number} {a.autonomous_system_organization}"
+            asn_str = f"AS{a.autonomous_system_number} {a.autonomous_system_organization}" if a.autonomous_system_number else "Unknown ASN"
         except Exception:
             asn_str = "Unknown ASN"
         return {
@@ -118,37 +164,44 @@ async def index():
 async def ws_handler(ws: WebSocket):
     global buffer
     await ws.accept()
+    tick = 0
     try:
         while True:
-            if not threats:
-                await asyncio.sleep(1)
-                continue
-            t = random.choice(threats)
-            loc = lookup(t["ip"])
-            dst = random.choice(CITIES)
-            if loc:
-                loc_label = f"{loc['city']}, {loc['country']}" if loc['city'] else loc['country']
-                msg = {
-                    "timestamp": datetime.now(JST).strftime("%Y/%m/%d %H:%M:%S"),
-                    "src_ip": t["ip"],
-                    "src_asn": loc["asn"],
-                    "src_country": loc["country"],
-                    "src_location": loc_label,
-                    "dst_city": dst["name"],
-                    "attack_type": t["type"],
-                    "startLat": loc["lat"],
-                    "startLng": loc["lng"],
-                    "endLat": dst["lat"],
-                    "endLng": dst["lng"],
-                    "color": t["color"]
-                }
-                await ws.send_text(json.dumps(msg))
-                if GAS_URL:
-                    buffer.append(msg)
-                    if len(buffer) >= 20:
-                        b = buffer[:]
-                        buffer.clear()
-                        asyncio.create_task(asyncio.to_thread(push_gas, b))
+            tick += 1
+            if threats:
+                t = random.choice(threats)
+                loc = lookup(t["ip"])
+                dst = random.choice(CITIES)
+                if loc:
+                    loc_label = f"{loc['city']}, {loc['country']}" if loc['city'] else loc['country']
+                    msg = {
+                        "kind": "cyber",
+                        "timestamp": datetime.now(JST).strftime("%Y/%m/%d %H:%M:%S"),
+                        "src_ip": t["ip"],
+                        "src_asn": loc["asn"],
+                        "src_country": loc["country"],
+                        "src_location": loc_label,
+                        "dst_city": dst["name"],
+                        "attack_type": t["type"],
+                        "startLat": loc["lat"],
+                        "startLng": loc["lng"],
+                        "endLat": dst["lat"],
+                        "endLng": dst["lng"],
+                        "color": t["color"]
+                    }
+                    await ws.send_text(json.dumps(msg))
+                    if GAS_URL:
+                        buffer.append(msg)
+                        if len(buffer) >= 20:
+                            b = buffer[:]
+                            buffer.clear()
+                            asyncio.create_task(asyncio.to_thread(push_gas, b))
+
+            # 2秒ごと（4ループに1回）に人工衛星の現在座標を送信
+            if tick % 4 == 0 and satellites:
+                sat_msg = {"kind": "satellites", "data": get_sat_positions()}
+                await ws.send_text(json.dumps(sat_msg))
+
             await asyncio.sleep(0.5)
     except Exception:
         pass
