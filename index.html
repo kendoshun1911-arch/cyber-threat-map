@@ -120,7 +120,17 @@
       ws.onerror = () => { st.style.color = "#f55"; st.innerText = "● Connection Error"; };
       ws.onmessage = (ev) => {
         const d = JSON.parse(ev.data);
-        if (d.kind === "satellites") {
+                if (d.kind === "satellites") {
+          sats = d.data;
+          refreshPoints();
+          return;
+        }
+        if (d.kind === "aircraft") {
+          airs = d.data;
+          refreshPoints();
+          return;
+        }
+ {
           sats = d.data;
           if (chkSat.checked) g.pointsData(sats);
           return;
