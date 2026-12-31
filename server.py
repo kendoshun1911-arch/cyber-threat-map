@@ -221,10 +221,6 @@ def get_ship_positions():
         })
     return ships
 
-    except Exception as e:
-        print(f"Ship feed error: {e}")
-    return []
-
 def push_gas(batch):
     if GAS_URL and batch:
         try:
