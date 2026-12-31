@@ -153,7 +153,6 @@ def get_aircraft_positions():
     return []
 
 def get_submarine_cables():
-    """世界の海底光ファイバーケーブルのルート座標を取得する"""
     try:
         r = requests.get(CABLE_URL, timeout=15)
         if r.status_code == 200:
@@ -174,7 +173,6 @@ def get_submarine_cables():
     return []
 
 def get_ship_positions():
-    """公開AISフィードからリアルタイム船舶位置を取得する"""
     try:
         r = requests.get(SHIP_URL, headers={"Accept-Encoding": "gzip"}, timeout=10)
         if r.status_code == 200:
@@ -273,27 +271,4 @@ async def ws_handler(ws: WebSocket):
                             buffer.clear()
                             asyncio.create_task(asyncio.to_thread(push_gas, b))
 
-            if tick % 4 == 0 and satellites:
-                sat_msg = {"kind": "satellites", "data": get_sat_positions()}
-                await ws.send_text(json.dumps(sat_msg))
-
-            if tick % 20 == 0:
-                air_list = await asyncio.to_thread(get_aircraft_positions)
-   　　　　      if air_list:
-                     await ws.send_text(json.dumps({"kind": "aircraft", "data": air_list}))
-
-                            if tick == 1:
-                cables = await asyncio.to_thread(get_submarine_cables)
-                if cables:
-                    await ws.send_text(json.dumps({"kind": "cables", "data": cables}))
-
-            if tick % 30 == 0:
-                ship_list = await asyncio.to_thread(get_ship_positions)
-                if ship_list:
-                    await ws.send_text(json.dumps({"kind": "ships", "data": ship_list}))
-
-            await asyncio.sleep(0.5)
-
-            await asyncio.sleep(0.5)
-    except Exception:
-        pass
+            if tick == 1:
