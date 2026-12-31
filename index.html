@@ -46,7 +46,6 @@
       <label style="margin-left:10px;"><input type="checkbox" id="chk-sat" checked> 人工衛星</label>
       <label style="margin-left:10px;"><input type="checkbox" id="chk-air" checked> 航空機</label>
     </div>
-  </div>
 
   </div>
   
@@ -128,11 +127,6 @@
         if (d.kind === "aircraft") {
           airs = d.data;
           refreshPoints();
-          return;
-        }
- {
-          sats = d.data;
-          if (chkSat.checked) g.pointsData(sats);
           return;
         }
         total++;
