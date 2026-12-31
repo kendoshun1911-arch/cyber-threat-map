@@ -49,6 +49,8 @@ PROTO = "https" + ":" + "/" + "/"
 BL_BASE = PROTO + "lists.blocklist.de" + "/lists/"
 C2_URL = PROTO + "feodotracker.abuse.ch" + "/downloads/ipblocklist.txt"
 SAT_URL = PROTO + "celestrak.org" + "/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle"
+AIR_URL = PROTO + "opensky-network.org" + "/api/states/all?lamin=20&lomin=115&lamax=50&lomax=155"
+
 
 SOURCES = [
     {"type": "SSH Attack", "url": BL_BASE + "ssh.txt", "color": ["#00ffff", "#0055ff"]},
