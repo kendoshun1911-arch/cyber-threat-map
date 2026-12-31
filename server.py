@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timezone, timedelta
 import json
 import os
 import random
@@ -11,17 +12,19 @@ import geoip2.database
 app = FastAPI()
 
 DB_PATH = "GeoLite2-City.mmdb"
+JST = timezone(timedelta(hours=9))
+
+# Renderの環境変数からGASのWebhook URLを取得
+GAS_WEBHOOK_URL = os.environ.get("GAS_WEBHOOK_URL", "")
+log_buffer = []
 
 def build_db_url():
-    # 正しいGitHubリリースURLを組み立てる
     proto = "https" + ":" + "/" + "/"
     domain = "github" + "." + "com"
     path = "/P3TERX/GeoLite.mmdb/releases/latest/download/GeoLite2-City.mmdb"
     return proto + domain + path
 
 def init_geoip():
-    """GeoLite2データベースを準備して読み込む"""
-    # 壊れたファイル(1MB未満)が残っていたら削除
     if os.path.exists(DB_PATH) and os.path.getsize(DB_PATH) < 1000000:
         os.remove(DB_PATH)
 
@@ -83,6 +86,16 @@ def fetch_threat_feeds():
         live_threats = new_list
         print(f"[定期更新完了] 合計 {len(live_threats)} 件の有効なIPv4脅威データをロードしました！")
 
+def send_logs_to_gas(batch):
+    """溜まったログをGASのWebhookへPOST送信する"""
+    if not GAS_WEBHOOK_URL or not batch:
+        return
+    try:
+        res = requests.post(GAS_WEBHOOK_URL, json=batch, timeout=15)
+        print(f"[GAS送信] {len(batch)}件送信完了 (Status: {res.status_code})")
+    except Exception as e:
+        print(f"[GAS送信エラー] {e}")
+
 async def periodic_feed_updater():
     while True:
         await asyncio.to_thread(fetch_threat_feeds)
@@ -114,6 +127,7 @@ async def get_index():
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
+    global log_buffer
     await websocket.accept()
     print("ブラウザと接続しました")
 
@@ -129,7 +143,10 @@ async def websocket_endpoint(websocket: WebSocket):
 
             if src_loc:
                 location_str = f"{src_loc['city']}, {src_loc['country']}" if src_loc['city'] else src_loc['country']
+                now_str = datetime.now(JST).strftime("%Y/%m/%d %H:%M:%S")
+                
                 attack_data = {
+                    "timestamp": now_str,
                     "src_ip": threat["ip"],
                     "src_country": src_loc["country"],
                     "src_location": location_str,
@@ -142,6 +159,14 @@ async def websocket_endpoint(websocket: WebSocket):
                     "color": threat["color"]
                 }
                 await websocket.send_text(json.dumps(attack_data))
+
+                # GAS送信用のバッファに追加し、20件溜まったらまとめて送信
+                if GAS_WEBHOOK_URL:
+                    log_buffer.append(attack_data)
+                    if len(log_buffer) >= 20:
+                        batch = log_buffer[:]
+                        log_buffer.clear()
+                        asyncio.create_task(asyncio.to_thread(send_logs_to_gas, batch))
 
             await asyncio.sleep(0.5)
     except Exception as e:
