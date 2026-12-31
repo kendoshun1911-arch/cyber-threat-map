@@ -45,6 +45,8 @@
       <label><input type="checkbox" id="chk-cyber" checked> サイバー攻撃</label>
       <label style="margin-left:10px;"><input type="checkbox" id="chk-sat" checked> 人工衛星</label>
       <label style="margin-left:10px;"><input type="checkbox" id="chk-air" checked> 航空機</label>
+      <label><input type="checkbox" id="chk-ship" checked> 船舶(AIS)</label>
+      <label style="margin-left:10px;"><input type="checkbox" id="chk-cable" checked> 海底ケーブル</label>
     </div>
 
   </div>
@@ -87,20 +89,25 @@
         .ringsData([]).ringColor(() => t => `rgba(255,50,80,${1-t})`).ringMaxRadius(4).ringPropagationSpeed(3).ringRepeatPeriod(700)
         .pointsData([]).pointLat('lat').pointLng('lng').pointAltitude('alt')
         .pointColor('color').pointRadius(0.3).pointLabel('name');
+        .pathsData([]).pathPoints('coords').pathColor(() => 'rgba(0, 220, 255, 0.35)')
+        .pathStroke(0.4).pathLabel('name');
 
       g.controls().autoRotate = true;
       g.controls().autoRotateSpeed = 0.4;
       g.pointOfView({ lat: 25, lng: 135, altitude: 2.3 });
 
-          let arcs = [], rings = [], sats = [], airs = [], total = 0;
+           let arcs = [], rings = [], sats = [], airs = [], ships = [], cables = [], total = 0;
       const chkCyber = document.getElementById('chk-cyber');
       const chkSat = document.getElementById('chk-sat');
       const chkAir = document.getElementById('chk-air');
+      const chkShip = document.getElementById('chk-ship');
+      const chkCable = document.getElementById('chk-cable');
 
       function refreshPoints() {
         g.pointsData([
           ...(chkSat.checked ? sats : []),
-          ...(chkAir.checked ? airs : [])
+          ...(chkAir.checked ? airs : []),
+          ...(chkShip.checked ? ships : [])
         ]);
       }
 
@@ -110,6 +117,8 @@
       };
       chkSat.onchange = refreshPoints;
       chkAir.onchange = refreshPoints;
+      chkShip.onchange = refreshPoints;
+      chkCable.onchange = () => g.pathsData(chkCable.checked ? cables : []);
 
       const cMap = {}, vMap = { "SSH Attack": 0, "Brute Force": 0, "Web/Apache Attack": 0, "Malware C2": 0 };
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
@@ -129,6 +138,17 @@
           refreshPoints();
           return;
         }
+                if (d.kind === "ships") {
+          ships = d.data;
+          refreshPoints();
+          return;
+        }
+        if (d.kind === "cables") {
+          cables = d.data;
+          if (chkCable.checked) g.pathsData(cables);
+          return;
+        }
+
         total++;
 
         document.getElementById('cnt-all').innerText = `EVENTS: ${total.toLocaleString()}`;
