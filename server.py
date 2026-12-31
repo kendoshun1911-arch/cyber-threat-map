@@ -109,6 +109,33 @@ def get_sat_positions():
     jd, fr = jday(now.year, now.month, now.day, now.hour, now.minute, now.second)
     gmst = (jd - 2451545.0 + fr) * 360.98564736629 + 280.46061837
     pos_list = []
+    def get_aircraft_positions():
+    """OpenSky Networkからリアルタイム航空機位置を取得する"""
+    try:
+        r = requests.get(AIR_URL, timeout=8)
+        if r.status_code == 200:
+            states = r.json().get("states") or []
+            planes = []
+            # 描画が重くならないよう最大80機を抽出
+            for s in states[:80]:
+                lng, lat, baro_alt = s[5], s[6], s[7]
+                callsign = (s[1] or "UNKNOWN").strip()
+                origin = s[2] or ""
+                if lat is not None and lng is not None:
+                    # 航空機の高度は衛星より低いため、地球儀上で見やすい高さ(0.015〜0.03)に調整
+                    alt = 0.015 + (min(baro_alt or 0, 15000) / 15000) * 0.015
+                    planes.append({
+                        "name": f"✈️ {callsign} ({origin})",
+                        "lat": lat,
+                        "lng": lng,
+                        "alt": round(alt, 4),
+                        "color": "#ffffff"
+                    })
+            return planes
+    except Exception as e:
+        print(f"Air feed error: {e}")
+    return []
+
     for s in satellites:
         e, r, _ = s["rec"].sgp4(jd, fr)
         if e == 0:
@@ -121,6 +148,33 @@ def get_sat_positions():
             alt = max(0.05, (dist - 6371.0) / 6371.0)
             pos_list.append({"name": s["name"], "lat": lat, "lng": lng, "alt": round(alt, 3)})
     return pos_list
+            pos_list.append({"name": s["name"], "lat": lat, "lng": lng, "alt": round(alt, 3), "color": "#00ffaa"})
+    return pos_list
+
+def get_aircraft_positions():
+    """OpenSky Networkからリアルタイム航空機位置を取得する"""
+    try:
+        r = requests.get(AIR_URL, timeout=8)
+        if r.status_code == 200:
+            states = r.json().get("states") or []
+            planes = []
+            for s in states[:80]:
+                lng, lat, baro_alt = s[5], s[6], s[7]
+                callsign = (s[1] or "UNKNOWN").strip()
+                origin = s[2] or ""
+                if lat is not None and lng is not None:
+                    alt = 0.015 + (min(baro_alt or 0, 15000) / 15000) * 0.015
+                    planes.append({
+                        "name": f"✈️ {callsign} ({origin})",
+                        "lat": lat,
+                        "lng": lng,
+                        "alt": round(alt, 4),
+                        "color": "#ffffff"
+                    })
+            return planes
+    except Exception as e:
+        print(f"Air feed error: {e}")
+    return []
 
 def push_gas(batch):
     if GAS_URL and batch:
