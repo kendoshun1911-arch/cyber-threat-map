@@ -271,7 +271,7 @@ async def ws_handler(ws: WebSocket):
                             buffer.clear()
                             asyncio.create_task(asyncio.to_thread(push_gas, b))
 
-                if tick == 1:
+            if tick == 1:
                 cables = await asyncio.to_thread(get_submarine_cables)
                 if cables:
                     await ws.send_text(json.dumps({"kind": "cables", "data": cables}))
@@ -289,6 +289,11 @@ async def ws_handler(ws: WebSocket):
                 ship_list = await asyncio.to_thread(get_ship_positions)
                 if ship_list:
                     await ws.send_text(json.dumps({"kind": "ships", "data": ship_list}))
+
+            await asyncio.sleep(0.5)
+    except Exception:
+        pass
+
 
             await asyncio.sleep(0.5)
     except Exception:
