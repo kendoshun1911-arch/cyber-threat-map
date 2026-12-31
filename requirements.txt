@@ -3,3 +3,4 @@ uvicorn[standard]
 websockets
 geoip2
 requests
+sgp4
