@@ -253,11 +253,18 @@ async def ws_handler(ws: WebSocket):
                             buffer.clear()
                             asyncio.create_task(asyncio.to_thread(push_gas, b))
 
-            # 2秒ごと（4ループに1回）に人工衛星の現在座標を送信
+                      # 2秒ごとに人工衛星の現在座標を送信
             if tick % 4 == 0 and satellites:
                 sat_msg = {"kind": "satellites", "data": get_sat_positions()}
                 await ws.send_text(json.dumps(sat_msg))
 
+            # 10秒ごとに航空機の現在座標を送信
+            if tick % 20 == 0:
+                air_list = await asyncio.to_thread(get_aircraft_positions)
+                if air_list:
+                    await ws.send_text(json.dumps({"kind": "aircraft", "data": air_list}))
+
             await asyncio.sleep(0.5)
+
     except Exception:
         pass
