@@ -51,7 +51,7 @@ BL_BASE = PROTO + "lists.blocklist.de" + "/lists/"
 C2_URL = PROTO + "feodotracker.abuse.ch" + "/downloads/ipblocklist.txt"
 SAT_URL = PROTO + "celestrak.org" + "/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle"
 AIR_URL = PROTO + "opensky-network.org" + "/api/states/all?lamin=20&lomin=115&lamax=50&lomax=155"
-CABLE_URL = PROTO + "raw.githubusercontent" + ".com/telegeography/https://submarinecablemap.com"
+CABLE_URL = PROTO + "raw.githubusercontent" + ".com/telegeography/www.submarinecablemap" + ".com/master/web/public/api/v3/cable/cable-geo.json"
 SHIP_URL = PROTO + "meri.digitraffic.fi" + "/api/ais/v1/locations"
 
 SOURCES = [
