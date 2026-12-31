@@ -271,4 +271,26 @@ async def ws_handler(ws: WebSocket):
                             buffer.clear()
                             asyncio.create_task(asyncio.to_thread(push_gas, b))
 
-            if tick == 1:
+                if tick == 1:
+                cables = await asyncio.to_thread(get_submarine_cables)
+                if cables:
+                    await ws.send_text(json.dumps({"kind": "cables", "data": cables}))
+
+            if tick % 4 == 0 and satellites:
+                sat_msg = {"kind": "satellites", "data": get_sat_positions()}
+                await ws.send_text(json.dumps(sat_msg))
+
+            if tick % 20 == 0:
+                air_list = await asyncio.to_thread(get_aircraft_positions)
+                if air_list:
+                    await ws.send_text(json.dumps({"kind": "aircraft", "data": air_list}))
+
+            if tick % 30 == 0:
+                ship_list = await asyncio.to_thread(get_ship_positions)
+                if ship_list:
+                    await ws.send_text(json.dumps({"kind": "ships", "data": ship_list}))
+
+            await asyncio.sleep(0.5)
+    except Exception:
+        pass
+
