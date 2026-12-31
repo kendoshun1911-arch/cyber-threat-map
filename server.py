@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime, timezone, timedelta
 import json
+import math
 import os
 import random
 import re
@@ -51,7 +52,6 @@ C2_URL = PROTO + "feodotracker.abuse.ch" + "/downloads/ipblocklist.txt"
 SAT_URL = PROTO + "celestrak.org" + "/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle"
 AIR_URL = PROTO + "opensky-network.org" + "/api/states/all?lamin=20&lomin=115&lamax=50&lomax=155"
 
-
 SOURCES = [
     {"type": "SSH Attack", "url": BL_BASE + "ssh.txt", "color": ["#00ffff", "#0055ff"]},
     {"type": "Brute Force", "url": BL_BASE + "bruteforcelogin.txt", "color": ["#ff0055", "#ff8800"]},
@@ -88,7 +88,6 @@ def update_feeds():
         random.shuffle(items)
         threats = items
 
-    # 人工衛星TLEデータの取得（ISS・宇宙ステーション群）
     try:
         r = requests.get(SAT_URL, timeout=10)
         if r.status_code == 200:
@@ -100,7 +99,6 @@ def update_feeds():
                     sats.append({"name": name, "rec": Satrec.twoline2rv(l1, l2)})
             if sats:
                 satellites = sats[:30]
-                print(f"[衛星ロード] {len(satellites)}機の軌道データを取得")
     except Exception as e:
         print(f"Sat feed error: {e}")
 
@@ -109,48 +107,26 @@ def get_sat_positions():
     jd, fr = jday(now.year, now.month, now.day, now.hour, now.minute, now.second)
     gmst = (jd - 2451545.0 + fr) * 360.98564736629 + 280.46061837
     pos_list = []
-def get_aircraft_positions():
-    """OpenSky Networkからリアルタイム航空機位置を取得する"""
-    try:
-        r = requests.get(AIR_URL, timeout=8)
-        if r.status_code == 200:
-            states = r.json().get("states") or []
-            planes = []
-            for s in states[:80]:
-                lng, lat, baro_alt = s[5], s[6], s[7]
-                callsign = (s[1] or "UNKNOWN").strip()
-                origin = s[2] or ""
-                if lat is not None and lng is not None:
-                    alt = 0.015 + (min(baro_alt or 0, 15000) / 15000) * 0.015
-                    planes.append({
-                        "name": f"✈️ {callsign} ({origin})",
-                        "lat": lat,
-                        "lng": lng,
-                        "alt": round(alt, 4),
-                        "color": "#ffffff"
-                    })
-            return planes
-    except Exception as e:
-        print(f"Air feed error: {e}")
-    return []
-
     for s in satellites:
         e, r, _ = s["rec"].sgp4(jd, fr)
         if e == 0:
             x, y, z = r
             dist = (x**2 + y**2 + z**2) ** 0.5
             lat = 57.2958 * (z / dist)
-            lng = (57.2958 * (0 if x == 0 else __import__("math").atan2(y, x)) - gmst) % 360
+            lng = (57.2958 * math.atan2(y, x) - gmst) % 360
             if lng > 180:
                 lng -= 360
             alt = max(0.05, (dist - 6371.0) / 6371.0)
-            pos_list.append({"name": s["name"], "lat": lat, "lng": lng, "alt": round(alt, 3)})
-    return pos_list
-            pos_list.append({"name": s["name"], "lat": lat, "lng": lng, "alt": round(alt, 3), "color": "#00ffaa"})
+            pos_list.append({
+                "name": s["name"],
+                "lat": lat,
+                "lng": lng,
+                "alt": round(alt, 3),
+                "color": "#00ffaa"
+            })
     return pos_list
 
 def get_aircraft_positions():
-    """OpenSky Networkからリアルタイム航空機位置を取得する"""
     try:
         r = requests.get(AIR_URL, timeout=8)
         if r.status_code == 200:
@@ -251,18 +227,15 @@ async def ws_handler(ws: WebSocket):
                             buffer.clear()
                             asyncio.create_task(asyncio.to_thread(push_gas, b))
 
-                      # 2秒ごとに人工衛星の現在座標を送信
             if tick % 4 == 0 and satellites:
                 sat_msg = {"kind": "satellites", "data": get_sat_positions()}
                 await ws.send_text(json.dumps(sat_msg))
 
-            # 10秒ごとに航空機の現在座標を送信
             if tick % 20 == 0:
                 air_list = await asyncio.to_thread(get_aircraft_positions)
                 if air_list:
                     await ws.send_text(json.dumps({"kind": "aircraft", "data": air_list}))
 
             await asyncio.sleep(0.5)
-
     except Exception:
         pass
