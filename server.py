@@ -109,7 +109,7 @@ def get_sat_positions():
     jd, fr = jday(now.year, now.month, now.day, now.hour, now.minute, now.second)
     gmst = (jd - 2451545.0 + fr) * 360.98564736629 + 280.46061837
     pos_list = []
-    def get_aircraft_positions():
+def get_aircraft_positions():
     """OpenSky Networkからリアルタイム航空機位置を取得する"""
     try:
         r = requests.get(AIR_URL, timeout=8)
