@@ -116,13 +116,11 @@ def get_sat_positions():
         if r.status_code == 200:
             states = r.json().get("states") or []
             planes = []
-            # 描画が重くならないよう最大80機を抽出
             for s in states[:80]:
                 lng, lat, baro_alt = s[5], s[6], s[7]
                 callsign = (s[1] or "UNKNOWN").strip()
                 origin = s[2] or ""
                 if lat is not None and lng is not None:
-                    # 航空機の高度は衛星より低いため、地球儀上で見やすい高さ(0.015〜0.03)に調整
                     alt = 0.015 + (min(baro_alt or 0, 15000) / 15000) * 0.015
                     planes.append({
                         "name": f"✈️ {callsign} ({origin})",
