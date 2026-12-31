@@ -293,9 +293,3 @@ async def ws_handler(ws: WebSocket):
             await asyncio.sleep(0.5)
     except Exception:
         pass
-
-
-            await asyncio.sleep(0.5)
-    except Exception:
-        pass
-
